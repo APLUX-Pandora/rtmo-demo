@@ -52,7 +52,7 @@ This installs the SDK, the Web Demo and the Hugging Face CLI. To use only the SD
 
 ## 2. Get the model
 
-Each model is a folder with `model.json`, its DCC weights, and one model file per device and precision. Download only what you use.
+Each model is a folder with `model.json`, its CPU-side DCC (Dynamic Coordinate Classifier) keypoint decoding weights (`<model>_dcc.bin.aidem`, shared across all SoCs), and one NPU model file per device and precision. Download only what you use.
 
 For a private model, run `hf auth login` first.
 
@@ -81,7 +81,7 @@ In the same environment, from the Demo root:
 from pandora_rtmo import PoseEstimationModel
 
 with PoseEstimationModel.from_pretrained("models/rtmo_s", precision="w8a16") as model:
-    poses = model("examples/assets/bus_stop.jpg", score_threshold=0.3, max_detections=16)
+    poses = model("examples/assets/bus_stop.jpg", score_threshold=0.3, max_detections=32)
 
 for p in poses:
     print(p.det_score, p.box, p.keypoints.shape, p.scores.shape)

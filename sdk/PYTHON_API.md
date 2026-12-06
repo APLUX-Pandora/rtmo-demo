@@ -8,7 +8,7 @@
 from pandora_rtmo import PoseEstimationModel
 
 with PoseEstimationModel.from_pretrained("models/rtmo_s", precision="w8a16") as model:
-    poses = model("examples/assets/bus_stop.jpg", score_threshold=0.3, max_detections=16)
+    poses = model("examples/assets/bus_stop.jpg", score_threshold=0.3, max_detections=32)
 
 for p in poses:
     print(p.det_score, p.box, p.keypoints.shape, p.scores.shape)
@@ -19,7 +19,7 @@ print(poses.inference_ms)
 
 | Name | Signature | Returns | Purpose |
 | --- | --- | --- | --- |
-| `PoseEstimationModel.from_pretrained` | `(model_dir, detector=None, *, precision=None, detector_precision=None, runtime=None)` | `PoseEstimationModel` | Load a local RTMO model folder (single-stage; `detector` must be `None`) |
+| `PoseEstimationModel.from_pretrained` | `(model_dir, *, precision=None, runtime=None)` | `PoseEstimationModel` | Load a local RTMO model folder (single-stage; no separate detector) |
 | `PoseEstimationModel.__call__` | `(image, *, score_threshold=None, iou_threshold=None, max_detections=32)` | `Poses` | Estimate all person poses in one image |
 | `PoseEstimationModel.estimate_batch` | `(images, *, score_threshold=None, iou_threshold=None, max_detections=32)` | `list[Poses]` | True batched NPU execution for `1..max_batch` images |
 | `PoseEstimationModel.close` | `()` | `None` | Release native NPU resources; safe to call twice |
@@ -38,9 +38,7 @@ Read-only properties on `PoseEstimationModel`: `name`, `precision`, `target`, `i
 | Parameter | Type | Default | Range / unit | Meaning |
 | --- | --- | --- | --- | --- |
 | `model_dir` | `str \| os.PathLike` | required | local path | Local RTMO variant folder containing `model.json`, `<model>_dcc.bin.aidem`, and `<soc>/<precision>/<model>.bin.aidem` |
-| `detector` | `None` | `None` | must be `None` | Reserved by the shared pose contract; RTMO is single-stage and rejects non-`None` values with `ValueError` |
 | `precision` | `str \| None` | `None` (`model.json` `default_precision`, `w8a16`) | `"w8a16"` | Quantization precision override; unsupported precisions raise `OSError` |
-| `detector_precision` | `None` | `None` | must be `None` | Reserved by the shared pose contract; rejects non-`None` values with `ValueError` |
 | `runtime` | `Runtime \| None` | `None` | `Runtime` | Optional shared `Runtime`; `None` creates a model-owned default Runtime |
 
 ### `__call__` and `estimate_batch`
@@ -78,7 +76,7 @@ See [examples/python/input_modes.py](../examples/python/input_modes.py) for a si
 | `image_size` | `tuple[int, int]` | Source image `(width, height)` |
 | `detection_ms` | `float` | `0.0` (single-stage model) |
 | `pose_ms` | `float` | Native QNN NPU execution time in ms (equals `inference_ms`) |
-| `inference_ms` | `float` | Native QNN `graphExecute` time in ms per image (excluding pre/post-processing) |
+| `inference_ms` | `float` | Native QNN `graphExecute` time in ms per image (excluding pre-processing and CPU-side DCC post-processing; end-to-end latency scales with the number of detected persons) |
 
 Supports `len(poses)`, `poses[i]` (returns `Pose`), `poses[a:b]` (returns `Poses`), and iteration yielding `Pose`.
 
@@ -100,7 +98,7 @@ Supports `len(poses)`, `poses[i]` (returns `Pose`), `poses[a:b]` (returns `Poses
 | Exception | When |
 | --- | --- |
 | `TypeError` | Direct `PoseEstimationModel()` construction, wrong input type, or passing `bool` for numeric parameters |
-| `ValueError` | Out-of-range thresholds, `max_detections` outside `1..300`, empty or `>32` batch, invalid image/NV12 shape, or non-`None` `detector` |
+| `ValueError` | Out-of-range thresholds, `max_detections` outside `1..300`, empty or `>32` batch, or invalid image/NV12 shape |
 | `OSError` | Missing model directory or files, unsupported SoC or precision, or invalid device license |
 | `RuntimeError` | Calling inference after `close()` or after `os.fork()`, or backend execution failure |
 

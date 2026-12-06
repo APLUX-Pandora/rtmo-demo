@@ -8,7 +8,7 @@
 
 ## Targets
 
-Four single-stage RTMO variants are published on Hugging Face (`APLUX-Pandora/RTMO`): `rtmo_t` (`416x416`), `rtmo_s` (`640x640`, default), `rtmo_m` (`640x640`), and `rtmo_l` (`640x640`). Because RTMO is single-stage, no separate person detector is needed. All variants ship `w8a16` QNN HTP context binaries for each supported device below.
+Four single-stage RTMO variants are published on Hugging Face (`APLUX-Pandora/RTMO`): `rtmo_t` (`416x416`), `rtmo_s` (`640x640`, default), `rtmo_m` (`640x640`), and `rtmo_l` (`640x640`). Because RTMO is single-stage, no separate person detector is needed. Each variant includes a device-specific `w8a16` QNN HTP context binary plus a shared `<pose>_dcc.bin.aidem` file containing encrypted CPU-side Dynamic Coordinate Classifier (DCC) weights used for per-person keypoint decoding after NMS.
 
 | Device | Device folder | Precisions |
 | --- | --- | --- |

@@ -536,17 +536,13 @@ class PoseEstimationModel:
     def from_pretrained(
         cls,
         model_dir: Union[str, os.PathLike],
-        detector: Optional[Union[str, os.PathLike]] = None,
         *,
         precision: Optional[str] = None,
-        detector_precision: Optional[str] = None,
         runtime: Optional[Runtime] = None,
     ) -> "PoseEstimationModel":
         """Load an RTMO model folder from local disk (single-stage; no detector required)."""
         if not isinstance(model_dir, (str, os.PathLike)):
             raise TypeError(f"model_dir must be a path, got {type(model_dir).__name__}")
-        if detector is not None or detector_precision is not None:
-            raise ValueError("RTMO is a single-stage pose model and does not use a separate detector")
         if precision is not None and not isinstance(precision, str):
             raise TypeError(f"precision must be str or None, got {type(precision).__name__}")
         if runtime is not None and not isinstance(runtime, Runtime):
