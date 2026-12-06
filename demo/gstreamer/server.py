@@ -153,10 +153,7 @@ class Video:
 
     def sample(self, name):
         if name not in self.samples():
-            raise ValueError(
-                f"Sample video {name} not found in samples/videos/. Download the sample videos with: "
-                "hf download APLUX-Pandora/RTMO --local-dir . --include \"samples/videos/*\""
-            )
+            raise ValueError(f"Sample video {name} not found in samples/videos/.")
         if name not in self.cache:
             self.cache[name] = self.convert(VIDEOS / name, name)
         return self.cache[name]

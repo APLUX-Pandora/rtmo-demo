@@ -25,10 +25,7 @@ def main() -> None:
     if not Path(args.model, "model.json").is_file():
         sys.exit(f"Model not found at {args.model}; see docs/MODEL_SETUP.md")
     if not Path(args.video).is_file():
-        sys.exit(
-            f"Sample video not found at {args.video}; download with:\n"
-            '  hf download APLUX-Pandora/RTMO --local-dir . --include "samples/videos/*"'
-        )
+        sys.exit(f"Sample video not found at {args.video}")
 
     Gst.init(None)
     desc = (
