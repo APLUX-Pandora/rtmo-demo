@@ -1,0 +1,45 @@
+Pandora RTMO Demo
+
+RTMO (upstream code and checkpoints)
+  OpenMMLab MMPose (https://github.com/open-mmlab/mmpose/tree/main/projects/rtmo),
+  licensed under the Apache License 2.0. See LICENSES/Apache-2.0.txt.
+  Model files are distributed separately on Hugging Face (APLUX-Pandora/RTMO).
+  The upstream checkpoints were trained on COCO and CrowdPose; this repository does not
+  include these datasets, and dataset terms are governed by their respective upstream providers.
+
+Pandora GStreamer components (libgstpandoraoverlay.so, libgstpandorartmo.so, and gstreamer/basics)
+  Licensed under the Apache License 2.0. See LICENSES/Apache-2.0.txt.
+
+Pandora Vision (statically linked into libpandora_rtmo.so)
+  Licensed under the Apache License 2.0. See LICENSES/Apache-2.0.txt.
+
+Qualcomm QNN runtime
+  See sdk/lib/qnn248/LICENSE.pdf and sdk/lib/qnn248/NOTICE.txt for runtime terms and notices.
+
+OpenSSL
+  Statically linked into the native SDK via model crypto. See LICENSES/OpenSSL-copyright.txt and LICENSES/Apache-2.0.txt.
+
+JSON for Modern C++
+  Used in the native SDK. See LICENSES/nlohmann-json-copyright.txt.
+
+Pandora Runtime and QNN Runtime integration
+  Copyright and license information shipped with the Runtime wheel and maintained with the
+  runtime components. See LICENSES/Apache-2.0.txt.
+
+Aidlux LMS
+  Installed separately on the device.
+
+Sample image (examples/assets/street.jpg)
+  "Street view in the quite Utrechtsestraat with people walking & talking" by Fons Heijnsbroek via Wikimedia Commons
+  (https://commons.wikimedia.org/wiki/File:Street_view_in_the_quite_Utrechtsestraat_with_people_walking_%26_talking;_free_photo_Amsterdam,_Fons_Heijnsbroek_12-10-2021.jpg), downscaled to 1920 px wide.
+  Dedicated to the public domain under CC0 1.0 Universal. See LICENSES/CC0-1.0.txt.
+
+Sample image (examples/assets/bus_stop.jpg)
+  "Moscow, Paveletskaya Square, people at bus stop Sept 2025 01" by Retired electrician via Wikimedia Commons
+  (https://commons.wikimedia.org/wiki/File:Moscow,_Paveletskaya_Square,_people_at_bus_stop_Sept_2025_01.jpg), downscaled to 1920 px wide.
+  Dedicated to the public domain under CC0 1.0 Universal. See LICENSES/CC0-1.0.txt.
+
+Sample image (examples/assets/canal_path.jpg)
+  "People, walking over the gravel path along the canal Kattenburgervaart" by Fons Heijnsbroek via Wikimedia Commons
+  (https://commons.wikimedia.org/wiki/File:People,_walking_over_the_gravel_path_along_the_canal_Kattenburgervaart;_free_photo_Amsterdam_city,_Fons_Heijnsbroek_01-2022.jpg), downscaled to 1920 px wide.
+  Dedicated to the public domain under CC0 1.0 Universal. See LICENSES/CC0-1.0.txt.

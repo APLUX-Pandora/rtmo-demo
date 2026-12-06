@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pandora RTMO — Qualcomm NPU Pose Estimation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="pandora-mark.svg" alt="Pandora" class="mark" />
+      <div>
+        <h1>RTMO One-Stage Pose Estimation</h1>
+        <p class="sub">17 COCO Keypoints · Qualcomm Hexagon NPU (QNN HTP)</p>
+      </div>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="controls card">
+      <label>Model <select id="model"></select></label>
+      <label>Precision <select id="precision"></select></label>
+      <label>Sample <select id="sample"></select></label>
+      <label>Upload Image <input type="file" id="upload" accept="image/*" /></label>
+      <label>Person Score <span id="scoreVal">0.30</span>
+        <input type="range" id="score" min="0.05" max="0.95" step="0.05" value="0.30" />
+      </label>
+      <label>Keypoint Threshold <span id="kptVal">0.30</span>
+        <input type="range" id="kpt" min="0.05" max="0.95" step="0.05" value="0.30" />
+      </label>
+      <button id="runBtn">Estimate Poses</button>
+      <pre id="stats" class="stats">Ready.</pre>
+    </section>
+    <section class="stage card">
+      <canvas id="canvas"></canvas>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
