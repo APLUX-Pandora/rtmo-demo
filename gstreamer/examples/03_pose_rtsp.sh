@@ -29,7 +29,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ -z "$IN_URL" ]]; then
-    VIDEO="$ROOT_DIR/bus_stop.mp4"
+    VIDEO="$ROOT_DIR/samples/videos/solo_dance.mp4"
     [[ -s "$VIDEO" ]] || "$SCRIPT_DIR/_sample_video.sh" "$VIDEO"
     TMP_H264="$(mktemp /tmp/rtmo_src_XXXXXX.h264)"
     gst-launch-1.0 -q filesrc location="$VIDEO" ! qtdemux ! h264parse ! video/x-h264,stream-format=byte-stream ! filesink location="$TMP_H264"

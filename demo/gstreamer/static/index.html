@@ -64,7 +64,7 @@
       <div class="pane-header"><div><label>Inputs</label><strong id="inputs-title">Up to 16 streams</strong></div>
         <div class="header-actions"><label class="all-models">All streams <select id="all-models"></select></label><button id="fill4" class="text-button">Fill 4</button><button id="fill" class="text-button">Fill 16</button><button id="clear" class="text-button">Clear all</button></div></div>
       <div id="slots" class="slots"></div>
-      <div class="pane-footer"><span>Generate a sample video with <code>gstreamer/examples/_sample_video.sh</code>, Upload an H.264 mp4 (up to 1920×1080, 64 MB), or enter an rtsp:// or rtmp:// address.</span><span id="inputs-count"></span></div>
+      <div class="pane-footer"><span>Sample videos (samples/videos/): download with <code>hf download APLUX-Pandora/RTMO --local-dir . --include "samples/videos/*"</code> (default: solo_dance.mp4 &amp; duo_workout.mp4). Upload an H.264 mp4 (up to 1920×1080, 64 MB), or enter an rtsp:// or rtmp:// address.</span><span id="inputs-count"></span></div>
     </section>
     <details class="pipeline"><summary>Pipeline running on the device</summary><pre id="pipeline">Start a session to see it.</pre></details>
     <footer>The overview grid follows the number of inputs. The board decodes at most 16 streams at a time. Uploaded videos stay on the device until the Demo stops.</footer>

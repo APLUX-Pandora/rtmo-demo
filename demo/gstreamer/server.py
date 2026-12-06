@@ -29,7 +29,6 @@ from flask import Flask, jsonify, request, send_from_directory
 ROOT = Path(__file__).resolve().parent
 DEMO = ROOT.parent.parent
 VIDEOS = DEMO / "samples" / "videos"
-SAMPLE_SCRIPT = DEMO / "gstreamer" / "examples" / "_sample_video.sh"
 MAX_STREAMS = 16
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -48,7 +47,7 @@ POSE_ORDER = [
     "rtmo_l",
 ]
 PRECISIONS = ("w8a16", "w8a8", "fp16")
-SAMPLE_VIDEO_ORDER = ("bus_stop.mp4",)
+SAMPLE_VIDEO_ORDER = ("solo_dance.mp4", "duo_workout.mp4")
 
 
 def discover_models(root: Path):
@@ -102,10 +101,7 @@ class Video:
         self.cache = {}
         self.process, self.port = None, None
         self.lock = threading.Lock()
-        self._sample_lock = threading.Lock()
         self.reason = self._check()
-        if self.reason is None:
-            self._ensure_sample_video()
         atexit.register(self.close)
 
     def _env(self):
@@ -133,32 +129,8 @@ class Video:
             return "The GStreamer elements in gstreamer/plugins cannot be loaded; run source gstreamer/setup_env.sh."
         return None
 
-    def _ensure_sample_video(self):
-        if VIDEOS.is_dir() and any(p.is_file() for p in VIDEOS.glob("*.mp4")):
-            return
-        if not SAMPLE_SCRIPT.is_file():
-            return
-        with self._sample_lock:
-            if VIDEOS.is_dir() and any(p.is_file() for p in VIDEOS.glob("*.mp4")):
-                return
-            VIDEOS.mkdir(parents=True, exist_ok=True)
-            target = VIDEOS / "bus_stop.mp4"
-            tmp = VIDEOS / f".bus_stop.{uuid.uuid4().hex}.tmp"
-            try:
-                res = subprocess.run(
-                    ["bash", str(SAMPLE_SCRIPT), str(tmp)],
-                    capture_output=True, text=True, env=self._env(), cwd=str(DEMO), timeout=120,
-                )
-                if res.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
-                    tmp.replace(target)
-            except (OSError, subprocess.SubprocessError):
-                pass
-            finally:
-                tmp.unlink(missing_ok=True)
 
     def samples(self):
-        if not VIDEOS.is_dir() or not any(p.is_file() for p in VIDEOS.glob("*.mp4")):
-            self._ensure_sample_video()
         if not VIDEOS.is_dir():
             return []
         found = sorted(p.name for p in VIDEOS.glob("*.mp4") if p.is_file())
@@ -182,8 +154,8 @@ class Video:
     def sample(self, name):
         if name not in self.samples():
             raise ValueError(
-                f"Sample video {name} not found in samples/videos/. Generate the default sample with: "
-                "bash gstreamer/examples/_sample_video.sh samples/videos/bus_stop.mp4"
+                f"Sample video {name} not found in samples/videos/. Download the sample videos with: "
+                "hf download APLUX-Pandora/RTMO --local-dir . --include \"samples/videos/*\""
             )
         if name not in self.cache:
             self.cache[name] = self.convert(VIDEOS / name, name)

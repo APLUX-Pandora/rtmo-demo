@@ -3,15 +3,15 @@
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "Usage: %s <model_dir> <image.jpg>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <model_dir> <video.mp4>\n", argv[0]);
         return 1;
     }
     gst_init(&argc, &argv);
     char desc[1024];
     snprintf(desc, sizeof(desc),
-             "filesrc location=\"%s\" ! jpegdec ! videoconvert ! video/x-raw,format=RGB ! "
-             "imagefreeze num-buffers=15 ! video/x-raw,framerate=10/1 ! "
-             "pandorartmo model=\"%s\" post-messages=true analysis-fps=10 ! fakesink sync=true",
+             "filesrc location=\"%s\" ! qtdemux ! h264parse ! qtic2vdec ! "
+             "video/x-raw(memory:GBM),format=NV12 ! "
+             "pandorartmo model=\"%s\" post-messages=true analysis-fps=10 ! fakesink sync=false",
              argv[2], argv[1]);
 
     GError *err = NULL;
@@ -35,6 +35,10 @@ int main(int argc, char **argv) {
                 gst_structure_get_uint(s, "count", &count);
                 gst_structure_get_double(s, "inference-ms", &ms);
                 printf("msg#%d: count=%u inference_ms=%.2f\n", ++seen, count, ms);
+                if (seen >= 15) {
+                    gst_message_unref(msg);
+                    break;
+                }
             }
         } else {
             gst_message_unref(msg);

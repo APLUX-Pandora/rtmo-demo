@@ -20,7 +20,7 @@ source "$(dirname "$0")/_common.sh"
 
 FORMAT="${FORMAT:-all}"
 FRAMES="${FRAMES:-60}"
-VIDEO="${1:-$ROOT_DIR/bus_stop.mp4}"
+VIDEO="${1:-$ROOT_DIR/samples/videos/solo_dance.mp4}"
 if [[ ! -s "$VIDEO" ]]; then
     "$SCRIPT_DIR/_sample_video.sh" "$VIDEO"
 fi

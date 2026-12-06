@@ -60,6 +60,12 @@ For a private model, run `hf auth login` first.
 hf download APLUX-Pandora/RTMO --local-dir models --include "rtmo_s/model.json" --include "rtmo_s/rtmo_s_dcc.bin.aidem" --include "rtmo_s/qcs8550/w8a16/*"
 ```
 
+Download the sample videos for the GStreamer Web Demo and GStreamer examples (`samples/videos/solo_dance.mp4` and `samples/videos/duo_workout.mp4`):
+
+```bash
+hf download APLUX-Pandora/RTMO --local-dir . --include "samples/videos/*"
+```
+
 The command above downloads `rtmo_s` (`w8a16`) for QCS8550 (RTMO is a single-stage pose model and requires no separate person detector). For another device or variant (`rtmo_t`, `rtmo_s`, `rtmo_m`, `rtmo_l`), see the [targets table](docs/MODEL_SETUP.md#targets).
 
 ## 3. Run the Web Demo

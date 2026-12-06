@@ -17,20 +17,26 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Read RTMO poses from GStreamer bus messages")
     p.add_argument("--model", default="models/rtmo_s", help="Path to RTMO model directory (default: models/rtmo_s)")
     p.add_argument("--precision", default="w8a16", help="Precision (default: w8a16)")
-    p.add_argument("--image", default="examples/assets/bus_stop.jpg", help="Input JPEG image path")
+    p.add_argument("--video", default="samples/videos/solo_dance.mp4", help="Input H.264 MP4 video path")
+    p.add_argument("--max-messages", type=int, default=15, help="Stop after N pose messages (default: 15)")
     p.add_argument("--score-threshold", type=float, default=0.3)
     args = p.parse_args()
 
     if not Path(args.model, "model.json").is_file():
         sys.exit(f"Model not found at {args.model}; see docs/MODEL_SETUP.md")
+    if not Path(args.video).is_file():
+        sys.exit(
+            f"Sample video not found at {args.video}; download with:\n"
+            '  hf download APLUX-Pandora/RTMO --local-dir . --include "samples/videos/*"'
+        )
 
     Gst.init(None)
     desc = (
-        f'filesrc location="{args.image}" ! jpegdec ! videoconvert ! video/x-raw,format=RGB ! '
-        f'imagefreeze num-buffers=15 ! video/x-raw,framerate=10/1 ! '
+        f'filesrc location="{args.video}" ! qtdemux ! h264parse ! qtic2vdec ! '
+        f'video/x-raw(memory:GBM),format=NV12 ! '
         f'pandorartmo model="{args.model}" precision="{args.precision}" '
         f'score-threshold={args.score_threshold} post-messages=true analysis-fps=10 ! '
-        f'fakesink sync=true'
+        f'fakesink sync=false'
     )
     pipe = Gst.parse_launch(desc)
     loop = GLib.MainLoop()
@@ -45,6 +51,8 @@ def main() -> None:
                 ms = s.get_double("inference-ms")[1]
                 seen[0] += 1
                 print(f"msg#{seen[0]}: count={cnt} inference_ms={ms:.2f}")
+                if seen[0] >= args.max_messages:
+                    loop.quit()
         elif msg.type == Gst.MessageType.ERROR:
             err, dbg = msg.parse_error()
             print(f"ERROR: {err} ({dbg})", file=sys.stderr)
