@@ -37,6 +37,9 @@ If `prtmo_open` fails, `*out` is set to `NULL` and no `prtmo_close` call is need
 | `prtmo_estimate(model, &image, score_thr, iou_thr, max_det, &out)` | Estimate all person poses in one RGB, BGR, or NV12 image (`score_thr <= 0` / `iou_thr < 0` use model defaults) | `PRTMO_OK` or error code |
 | `prtmo_estimate_batch(model, images, count, score_thr, iou_thr, max_det, outs)` | True batched QNN NPU inference for `1..32` images | `PRTMO_OK` or error code |
 | `prtmo_close(model)` | Release QNN resources, join worker threads, and free `model` (`NULL` is a no-op) | `PRTMO_OK` |
+| `prtmo_tensor_info(model, &info)` | Query model NCHW input tensor shape, dtype, quantization, and packed output byte size per frame | `PRTMO_OK` or error code |
+| `prtmo_infer_raw_batch(model, in_tensor, count, out_packed, out_bytes, &ms)` | Execute batched QNN HTP inference directly on caller-preprocessed NCHW tensors | `PRTMO_OK` or error code |
+| `prtmo_decode_raw(model, out_packed, batch_count, batch_idx, src_w, src_h, ratio, score_thr, iou_thr, max_det, &out)` | Thread-safe stateless DCC pose decoding for one slice of a packed output batch | `PRTMO_OK` or error code |
 
 ## Error codes
 

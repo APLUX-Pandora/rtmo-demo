@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define PRTMO_API __attribute__((visibility("default")))
-#define PRTMO_VERSION "1.0.0"
+#define PRTMO_VERSION "1.1.0"
 
 /* Largest number of frames in one native NPU batch call. */
 #define PRTMO_MAX_BATCH 32u
@@ -104,6 +104,36 @@ PRTMO_API int prtmo_estimate_batch(prtmo_model_t *model, const prtmo_image_t *im
                                    float score_threshold, float iou_threshold,
                                    uint32_t max_detections, prtmo_pose_list_t *out);
 PRTMO_API int prtmo_close(prtmo_model_t *model);
+
+typedef enum {
+    PRTMO_ELEM_U8 = 0,
+    PRTMO_ELEM_U16 = 1,
+    PRTMO_ELEM_F32 = 2
+} prtmo_element_type_t;
+
+typedef struct {
+    uint32_t input_width;
+    uint32_t input_height;
+    prtmo_element_type_t input_element;
+    float input_scale;
+    int32_t input_offset;
+    size_t input_bytes;
+    uint8_t to_bgr;
+    uint8_t pad_value;
+    size_t output_bytes_per_frame;
+} prtmo_tensor_info_t;
+
+/* Low-level stage API for pipelined zero-copy / GPU-preprocessed integration. */
+PRTMO_API int prtmo_tensor_info(const prtmo_model_t *model, prtmo_tensor_info_t *info);
+PRTMO_API int prtmo_infer_raw_batch(prtmo_model_t *model, const uint8_t *input_tensor, size_t count,
+                                    uint8_t *output_packed, size_t output_packed_bytes,
+                                    double *inference_ms_out);
+PRTMO_API int prtmo_decode_raw(const prtmo_model_t *model, const uint8_t *output_packed,
+                               size_t batch_count, size_t batch_idx,
+                               uint32_t src_w, uint32_t src_h, float letterbox_ratio,
+                               float score_threshold, float iou_threshold,
+                               uint32_t max_detections, prtmo_pose_list_t *out);
+
 
 #ifdef __cplusplus
 }

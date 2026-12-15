@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared setup for RTMO GStreamer examples.
+# Shared setup for RTMO GStreamer v2 examples.
 # Sources basics/profile.sh for board hardware element names (never hardcode element names).
 set -euo pipefail
 
@@ -17,7 +17,9 @@ PRECISION="${PRECISION:-w8a16}"
 SCORE_THRESHOLD="${SCORE_THRESHOLD:-0.3}"
 IOU_THRESHOLD="${IOU_THRESHOLD:-0.65}"
 MAX_DETECTIONS="${MAX_DETECTIONS:-32}"
-ANALYSIS_FPS="${ANALYSIS_FPS:-10}"
+INTERVAL="${INTERVAL:-0}"
+BACKEND="${BACKEND:-auto}"
+DEVICE_ID="${DEVICE_ID:-0}"
 SYSTEM_PYTHON="${SYSTEM_PYTHON:-/usr/bin/python3}"
 
 if [[ ! -f "$MODEL/model.json" ]]; then

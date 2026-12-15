@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pandora-rtmo"
-version = "1.0.0"
+version = "1.1.0"
 description = "Pandora RTMO one-stage multi-person pose estimation SDK for Qualcomm NPU"
 requires-python = ">=3.10"
 dependencies = [

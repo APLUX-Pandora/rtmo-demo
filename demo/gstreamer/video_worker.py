@@ -1,16 +1,17 @@
 #!/usr/bin/python3
-"""Video worker of the RTMO Web Demo: one GStreamer pipeline with pandorartmo for up to 16 streams,
+"""Video worker of the RTMO Web Demo: one GStreamer v2 three-element serial pipeline for up to 16 streams,
 served as two RTSP streams (/overview grid and /zoom selected stream).
 
 Control and statistics are served on 127.0.0.1 only, for demo/gstreamer/server.py to relay:
   GET  /stats                  JSON: state, per-stream frames/analyses/persons, output frames/bytes, CPU, memory, pipeline
   POST /select?i=N             show stream N on /zoom
-  POST /analysis-fps?fps=N     update pandorartmo analysis-fps live on all active estimators
+  POST /interval?interval=N    update pandorartmopreproc interval live on all active estimators
   POST /stop                   end the pipeline and exit
 
 `video_worker.py --probe FILE OUT.h264` checks an upload and writes its H.264 byte stream for looping.
 """
 import argparse
+import ctypes
 import fcntl
 import json
 import mmap
@@ -47,12 +48,36 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 MAX_STREAMS = 16
 OVERVIEW = (1920, 1080)
 QUEUE = "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0"
+QUEUE_BATCH = "queue max-size-buffers=1 max-size-bytes=0 max-size-time=0"
+QUEUE_LEAKY = "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream"
 ENCODE = "control-rate=constant idr-interval=30 target-bitrate={bitrate}"
 OUTPUTS = {"overview": 8_000_000, "zoom": 6_000_000}
 
 _DMA_BUF_IOCTL_SYNC = 0x40086200
 _DMA_BUF_SYNC_START_RW = struct.pack("Q", 0 | 3)
 _DMA_BUF_SYNC_END_RW = struct.pack("Q", 4 | 3)
+
+
+class _GstMapInfo(ctypes.Structure):
+    _fields_ = [
+        ("memory", ctypes.c_void_p),
+        ("flags", ctypes.c_int),
+        ("data", ctypes.c_void_p),
+        ("size", ctypes.c_size_t),
+        ("maxsize", ctypes.c_size_t),
+        ("user_data", ctypes.c_void_p * 4),
+        ("_gst_reserved", ctypes.c_void_p * 4),
+    ]
+
+
+try:
+    _LIBGST = ctypes.CDLL("libgstreamer-1.0.so.0")
+    _LIBGST.gst_memory_map.argtypes = [ctypes.c_void_p, ctypes.POINTER(_GstMapInfo), ctypes.c_int]
+    _LIBGST.gst_memory_map.restype = ctypes.c_int
+    _LIBGST.gst_memory_unmap.argtypes = [ctypes.c_void_p, ctypes.POINTER(_GstMapInfo)]
+    _LIBGST.gst_memory_unmap.restype = None
+except OSError:
+    _LIBGST = None
 
 # Compact 5x7 bitmap font for the top-right FPS HUD (0-9, ., /, f, p, s, ·, space).
 _FONT_5X7 = {
@@ -118,7 +143,7 @@ def _blit_hud_nv12(buf, badge):
     s1, o1 = vmeta.stride[1], vmeta.offset[1]
     total = max(o0 + s0 * h, o1 + s1 * (h // 2))
     mem = buf.get_memory(0)
-    if GstAllocators.is_fd_memory(mem):
+    if GstAllocators.is_fd_memory(mem) or GstAllocators.is_dmabuf_memory(mem):
         fd = GstAllocators.fd_memory_get_fd(mem)
         try:
             fcntl.ioctl(fd, _DMA_BUF_IOCTL_SYNC, _DMA_BUF_SYNC_START_RW)
@@ -139,7 +164,22 @@ def _blit_hud_nv12(buf, badge):
                 fcntl.ioctl(fd, _DMA_BUF_IOCTL_SYNC, _DMA_BUF_SYNC_END_RW)
             except OSError:
                 pass
-    elif buf.is_writable():
+    elif _LIBGST is not None:
+        mi = _GstMapInfo()
+        mem_ptr = hash(mem)
+        if _LIBGST.gst_memory_map(mem_ptr, ctypes.byref(mi), int(Gst.MapFlags.READ | Gst.MapFlags.WRITE)):
+            try:
+                if mi.data and mi.size >= total:
+                    base = mi.data
+                    for dy, row in enumerate(y_rows):
+                        pos = o0 + (y0 + dy) * s0 + x0
+                        ctypes.memmove(base + pos, row, bw)
+                    for dy in range(bh // 2):
+                        pos = o1 + ((y0 // 2) + dy) * s1 + x0
+                        ctypes.memmove(base + pos, uv_row, bw)
+            finally:
+                _LIBGST.gst_memory_unmap(mem_ptr, ctypes.byref(mi))
+    elif buf.mini_object.is_writable():
         try:
             for dy, row in enumerate(y_rows):
                 pos = o0 + (y0 + dy) * s0 + x0
@@ -152,7 +192,7 @@ def _blit_hud_nv12(buf, badge):
 
 
 def board_profile():
-    keys = ["H264_DEC", "H264_ENC", "HW_CAPS", "COMPOSER", "COMPOSER_OPTS"]
+    keys = ["BOARD_STACK", "H264_DEC", "H264_ENC", "HW_CAPS", "COMPOSER", "COMPOSER_OPTS", "COMPOSER_BG"]
     script = '. "$1"; ' + "; ".join(f'printf "%s\\n" "${k}"' for k in keys)
     out = subprocess.run(["bash", "-c", script, "_", str(ROOT / "gstreamer/basics/profile.sh")],
                          capture_output=True, text=True, check=True).stdout.splitlines()
@@ -161,9 +201,10 @@ def board_profile():
 
 def probe(source, target):
     Gst.init(None)
-    v4l2 = Gst.Registry.get().find_feature("v4l2h264dec", Gst.ElementFactory.__gtype__)
-    if v4l2 is not None:
-        v4l2.set_rank(Gst.Rank.NONE)
+    if Gst.ElementFactory.find("qtic2vdec") is not None:
+        v4l2 = Gst.Registry.get().find_feature("v4l2h264dec", Gst.ElementFactory.__gtype__)
+        if v4l2 is not None:
+            v4l2.set_rank(Gst.Rank.NONE)
     try:
         info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri(Gst.filename_to_uri(str(source)))
     except GLib.Error:
@@ -241,7 +282,7 @@ class Worker:
         self.max_det = int(config.get("max_detections", 32))
         self.kpt_thr = float(config.get("keypoint_threshold", 0.3))
         self.draw_boxes = bool(config.get("draw_boxes", False))
-        self.analysis_fps = float(config.get("analysis_fps", 120.0))
+        self.interval = int(config.get("interval", 0))
         self.n = len(self.inputs)
         self.grid = 1
         while self.grid * self.grid < self.n:
@@ -274,18 +315,34 @@ class Worker:
         parts = []
         for k, est in enumerate(self.estimators):
             parts.append(
-                f'pandorartmo name=pose{k} model="{est["model"]}" '
-                f'precision={est["precision"]} score-threshold={self.score} max-detections={self.max_det} '
-                f'analysis-fps={self.analysis_fps:g} post-messages=true'
+                f'pandorartmopreproc name=pre{k} backend=auto interval={self.interval} '
+                f'pre{k}.src ! {QUEUE_BATCH} '
+                f'! pandorartmoinfer name=inf{k} model="{est["model"]}" precision={est["precision"]} '
+                f'! {QUEUE_BATCH} '
+                f'! pandorartmopost name=post{k} score-threshold={self.score} max-detections={self.max_det} '
+                f'post-messages=true'
             )
-        mix_pads = " ".join(
-            f"sink_{i}::position=<{(i % g) * tw},{(i // g) * th}> sink_{i}::dimensions=<{tw},{th}>"
-            for i in range(self.n)
-        )
+        def _enc_opts(bitrate):
+            if p["H264_ENC"] == "qtic2venc":
+                return ENCODE.format(bitrate=bitrate)
+            if p["H264_ENC"] == "v4l2h264enc":
+                return f"extra-controls=controls,video_bitrate={bitrate}"
+            return ""
+
+        if p["COMPOSER"] == "qtivcomposer":
+            mix_pads = " ".join(
+                f"sink_{i}::position=<{(i % g) * tw},{(i // g) * th}> sink_{i}::dimensions=<{tw},{th}>"
+                for i in range(self.n)
+            )
+        else:
+            mix_pads = " ".join(
+                f"sink_{i}::xpos={(i % g) * tw} sink_{i}::ypos={(i // g) * th} sink_{i}::width={tw} sink_{i}::height={th}"
+                for i in range(self.n)
+            )
         parts.append(
-            f'{p["COMPOSER"]} name=mix background=0 {p["COMPOSER_OPTS"]} {mix_pads} '
-            f'! {hw},width={w},height={h} ! {QUEUE} '
-            f'! {p["H264_ENC"]} {ENCODE.format(bitrate=OUTPUTS["overview"])} ! h264parse config-interval=-1 '
+            f'{p["COMPOSER"]} name=mix background={p["COMPOSER_BG"]} {p["COMPOSER_OPTS"]} {mix_pads} '
+            f'! {hw},width={w},height={h} ! {QUEUE_LEAKY} '
+            f'! {p["H264_ENC"]} {_enc_opts(OUTPUTS["overview"])} ! h264parse config-interval=-1 '
             f'! video/x-h264,stream-format=byte-stream,alignment=au '
             f'! appsink name=overview sync=true max-buffers=4 drop=false emit-signals=true'
         )
@@ -295,7 +352,7 @@ class Worker:
         # a frame held too long on this branch is overwritten by a later one.
         parts.append(
             f'input-selector name=sel sync-streams=false ! capssetter caps=video/x-raw,framerate=30/1 '
-            f'! {p["H264_ENC"]} {ENCODE.format(bitrate=OUTPUTS["zoom"])} ! h264parse config-interval=-1 '
+            f'! {p["H264_ENC"]} {_enc_opts(OUTPUTS["zoom"])} ! h264parse config-interval=-1 '
             f'! video/x-h264,stream-format=byte-stream,alignment=au '
             f'! appsink name=zoom sync=true max-buffers=4 drop=false emit-signals=true'
         )
@@ -316,14 +373,14 @@ class Worker:
                 pad_counts[est_idx] += 1
                 self.stream_map[(est_idx, pad_idx)] = i
                 pose_stage = (
-                    f'pose{est_idx}.sink_{pad_idx} pose{est_idx}.src_{pad_idx} ! {QUEUE} '
+                    f'pre{est_idx}.sink_{pad_idx} post{est_idx}.src_{pad_idx} ! {QUEUE_LEAKY} '
                     f'! pandoraoverlay keypoint-threshold={self.kpt_thr} draw-boxes={draw_boxes_s} ! '
                 )
             else:
                 pose_stage = ""
             parts.append(
-                f'{src} ! {QUEUE} ! {p["H264_DEC"]} ! {hw} ! {QUEUE} ! {pose_stage}tee name=t{i} '
-                f't{i}. ! {QUEUE} ! mix.sink_{i} t{i}. ! {QUEUE} ! sel.sink_{i}'
+                f'{src} ! {QUEUE} ! {p["H264_DEC"]} ! {hw} ! {QUEUE_LEAKY} ! {pose_stage}tee name=t{i} '
+                f't{i}. ! {QUEUE_LEAKY} ! mix.sink_{i} t{i}. ! {QUEUE_LEAKY} ! sel.sink_{i}'
             )
         return " ".join(parts)
 
@@ -334,7 +391,10 @@ class Worker:
             if badge is not None:
                 buf = info.get_buffer()
                 if buf is not None:
-                    _blit_hud_nv12(buf, badge)
+                    try:
+                        _blit_hud_nv12(buf, badge)
+                    except Exception:
+                        pass
             return Gst.PadProbeReturn.OK
         return probe_cb
 
@@ -364,23 +424,23 @@ class Worker:
             self.pipeline.get_by_name("zoom").send_event(event)
         return False
 
-    def set_analysis_fps(self, fps):
+    def set_interval(self, interval):
         try:
-            fps = float(fps)
+            iv = int(interval)
         except (TypeError, ValueError):
-            return "Analysis FPS must be a number"
-        if not 0.1 <= fps <= 120.0:
-            return "Analysis FPS must be in [0.1, 120]"
-        self.analysis_fps = fps
-        GLib.idle_add(self._set_analysis_fps, fps)
+            return "Interval must be an integer"
+        if not 0 <= iv <= 1000:
+            return "Interval must be in [0, 1000]"
+        self.interval = iv
+        GLib.idle_add(self._set_interval, iv)
         return None
 
-    def _set_analysis_fps(self, fps):
+    def _set_interval(self, iv):
         if self.pipeline is not None:
             for k in range(len(self.estimators)):
-                elem = self.pipeline.get_by_name(f"pose{k}")
+                elem = self.pipeline.get_by_name(f"pre{k}")
                 if elem is not None:
-                    elem.set_property("analysis-fps", float(fps))
+                    elem.set_property("interval", int(iv))
         return False
 
     def _update_hud(self):
@@ -426,7 +486,7 @@ class Worker:
             s = message.get_structure()
             if s and s.get_name() == "pandora-poses":
                 src_name = message.src.get_name()
-                if src_name.startswith("pose"):
+                if src_name.startswith("post"):
                     try:
                         est_idx = int(src_name[4:])
                     except ValueError:
@@ -452,7 +512,7 @@ class Worker:
         err, _ = message.parse_error()
         name = message.src.get_name() if message.src else "pipeline"
         for k, est in enumerate(self.estimators):
-            if name == f"pose{k}":
+            if name in (f"pre{k}", f"inf{k}", f"post{k}"):
                 name = f"{est['name']} ({est['precision']})"
         note = " (the board decodes at most 16 streams at a time)" if "Codec2" in err.message else ""
         return f"{name}: {err.message}{note}"
@@ -493,7 +553,7 @@ class Worker:
         outputs = {name: {"frames": o.frames, "bytes": o.bytes, "clients": len(o.sources)}
                    for name, o in self.outputs.items()}
         return dict(
-            system, state=self.state, error=self.error, grid=self.grid, zoom=self.zoom, analysis_fps=self.analysis_fps,
+            system, state=self.state, error=self.error, grid=self.grid, zoom=self.zoom, interval=self.interval,
             streams=[{"name": item["name"], "persons": self.persons[i], "frames": self.frames[i],
                       "analyses": self.analyses[i], "estimator": item.get("estimator")}
                      for i, item in enumerate(self.inputs)],
@@ -562,10 +622,10 @@ def serve(worker, port):
             if url.path == "/select":
                 error = worker.select(int(parse_qs(url.query).get("i", ["0"])[0]))
                 return self._json({"zoom": worker.zoom, "error": error}, 409 if error else 200)
-            if url.path == "/analysis-fps":
-                raw = parse_qs(url.query).get("fps", [""])[0]
-                error = worker.set_analysis_fps(raw)
-                return self._json({"analysis_fps": worker.analysis_fps, "error": error}, 409 if error else 200)
+            if url.path == "/interval":
+                raw = parse_qs(url.query).get("interval", [""])[0]
+                error = worker.set_interval(raw)
+                return self._json({"interval": worker.interval, "error": error}, 409 if error else 200)
             if url.path == "/stop":
                 worker.stop()
                 return self._json({"state": "stopping"})

@@ -1,18 +1,60 @@
 #include <gst/gst.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int load_profile_var(const char *var_name, char *out, size_t out_sz) {
+    const char *env = getenv(var_name);
+    if (env && *env) {
+        snprintf(out, out_sz, "%s", env);
+        return 1;
+    }
+    const char *candidates[] = {
+        "gstreamer/basics/profile.sh",
+        "../../basics/profile.sh",
+        "basics/profile.sh",
+    };
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
+        FILE *probe = fopen(candidates[i], "r");
+        if (!probe) continue;
+        fclose(probe);
+        char cmd[512];
+        snprintf(cmd, sizeof(cmd), "bash -c \'. \"%s\" && printf \"%%s\" \"$%s\"\'", candidates[i], var_name);
+        FILE *pp = popen(cmd, "r");
+        if (!pp) continue;
+        if (fgets(out, (int)out_sz, pp)) {
+            size_t len = strlen(out);
+            while (len > 0 && (out[len - 1] == '\n' || out[len - 1] == '\r')) out[--len] = '\0';
+            pclose(pp);
+            if (len > 0) return 1;
+        } else {
+            pclose(pp);
+        }
+    }
+    return 0;
+}
 
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "Usage: %s <model_dir> <video.mp4>\n", argv[0]);
         return 1;
     }
+    char dec[128] = {0};
+    char hw_caps[256] = {0};
+    if (!load_profile_var("H264_DEC", dec, sizeof(dec)) ||
+        !load_profile_var("HW_CAPS", hw_caps, sizeof(hw_caps))) {
+        fprintf(stderr, "Missing H264_DEC or HW_CAPS; source gstreamer/basics/profile.sh first.\n");
+        return 1;
+    }
+
     gst_init(&argc, &argv);
     char desc[1024];
     snprintf(desc, sizeof(desc),
-             "filesrc location=\"%s\" ! qtdemux ! h264parse ! qtic2vdec ! "
-             "video/x-raw(memory:GBM),format=NV12 ! "
-             "pandorartmo model=\"%s\" post-messages=true analysis-fps=10 ! fakesink sync=false",
-             argv[2], argv[1]);
+             "filesrc location=\"%s\" ! qtdemux ! h264parse ! %s ! %s ! queue "
+             "! pandorartmopreproc ! queue "
+             "! pandorartmoinfer model=\"%s\" ! queue "
+             "! pandorartmopost post-messages=true ! fakesink sync=false",
+             argv[2], dec, hw_caps, argv[1]);
 
     GError *err = NULL;
     GstElement *pipe = gst_parse_launch(desc, &err);

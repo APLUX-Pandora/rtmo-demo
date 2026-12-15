@@ -6,4 +6,4 @@ OpenMMLab publishes RTMO ([MMPose](https://github.com/open-mmlab/mmpose/tree/mai
 
 ## Third-party components and runtime
 
-See [NOTICE](NOTICE) and [LICENSES](LICENSES/) for full third-party notices (including `pandora-gstreamer`, `pandora-vision`, OpenSSL, nlohmann/json, and CC0 sample images). Use of the Qualcomm runtime libraries is governed by the license included in the [QNN bundle](sdk/lib/qnn248/LICENSE.pdf).
+See [NOTICE](NOTICE) and [LICENSES](LICENSES/) for full third-party notices (including `pandora-gstreamer`, `pandora-vision`, OpenSSL, nlohmann/json, and sample images/videos under CC0 1.0 and CC BY 2.0). Use of the Qualcomm runtime libraries is governed by the license included in the [QNN bundle](sdk/lib/qnn248/LICENSE.pdf).

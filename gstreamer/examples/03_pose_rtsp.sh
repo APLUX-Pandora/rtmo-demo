@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 03 Live RTSP Pose Relay: pull an input RTSP H.264 stream -> hardware decode ($H264_DEC ->
-#   $HW_CAPS NV12 direct fast path) -> pandorartmo -> pandoraoverlay -> hardware encode ($H264_ENC)
-#   -> re-serve as an annotated RTSP stream.
+#   $HW_CAPS NV12 direct fast path) -> leaky live queue (max-size-buffers=1 leaky=downstream)
+#   -> pandorartmopreproc -> pandorartmoinfer -> pandorartmopost -> pandoraoverlay
+#   -> hardware encode ($H264_ENC) -> re-serve as an annotated RTSP stream.
 #
 # Builds on basics/06_rtsp_pull.sh + basics/05_rtsp_serve.sh.
 #
@@ -30,7 +31,10 @@ trap 'exit 143' TERM
 
 if [[ -z "$IN_URL" ]]; then
     VIDEO="$ROOT_DIR/samples/videos/solo_dance.mp4"
-    [[ -s "$VIDEO" ]] || "$SCRIPT_DIR/_sample_video.sh" "$VIDEO"
+    if [[ ! -s "$VIDEO" ]]; then
+        echo "ERROR: Bundled sample video not found: $VIDEO" >&2
+        exit 1
+    fi
     TMP_H264="$(mktemp /tmp/rtmo_src_XXXXXX.h264)"
     gst-launch-1.0 -q filesrc location="$VIDEO" ! qtdemux ! h264parse ! video/x-h264,stream-format=byte-stream ! filesink location="$TMP_H264"
     "$SYSTEM_PYTHON" - "$TMP_H264" <<'PY' &
@@ -107,7 +111,8 @@ echo "Pulling: $IN_URL"
 echo "Serving: rtsp://${IP}:${OUT_PORT}${OUT_MOUNT}  (Ctrl-C to stop)"
 
 "$SYSTEM_PYTHON" - "$IN_URL" "$MODEL" "$PRECISION" "$SCORE_THRESHOLD" "$IOU_THRESHOLD" \
-    "$MAX_DETECTIONS" "$ANALYSIS_FPS" "$OUT_PORT" "$OUT_MOUNT" "$H264_DEC" "$H264_ENC" "$HW_CAPS" "$QUEUE" <<'PY' &
+    "$MAX_DETECTIONS" "$INTERVAL" "$BACKEND" "$DEVICE_ID" "$OUT_PORT" "$OUT_MOUNT" \
+    "$H264_DEC" "$H264_ENC" "$(h264_enc_opts 4000000)" "$HW_CAPS" "$QUEUE" <<'PY' &
 import signal
 import sys
 import gi
@@ -116,16 +121,18 @@ gi.require_version("Gst", "1.0")
 gi.require_version("GstRtspServer", "1.0")
 from gi.repository import GLib, Gst, GstRtspServer
 
-(in_url, model, prec, st, it, max_det, fps, port, mount, dec, enc, hw_caps, queue) = sys.argv[1:14]
+(in_url, model, prec, st, it, max_det, interval, backend, dev_id, port, mount,
+ dec, enc, enc_opts, hw_caps, queue) = sys.argv[1:17]
 Gst.init(None)
 
 launch = (
     f'( rtspsrc location="{in_url}" protocols=tcp latency=100 ! rtph264depay ! h264parse '
-    f'! {dec} ! {hw_caps} ! {queue} '
-    f'! pandorartmo model="{model}" precision="{prec}" score-threshold={st} iou-threshold={it} '
-    f'  max-detections={max_det} analysis-fps={fps} '
+    f'! {dec} ! {hw_caps} ! queue max-size-buffers=1 leaky=downstream '
+    f'! pandorartmopreproc backend={backend} interval={interval} ! {queue} '
+    f'! pandorartmoinfer model="{model}" precision="{prec}" device-id={dev_id} ! {queue} '
+    f'! pandorartmopost score-threshold={st} iou-threshold={it} max-detections={max_det} '
     f'! pandoraoverlay draw-boxes=false ! {queue} '
-    f'! {enc} control-rate=constant idr-interval=30 target-bitrate=4000000 ! h264parse '
+    f'! {enc} {enc_opts} ! h264parse '
     f'! rtph264pay name=pay0 pt=96 config-interval=1 )'
 )
 

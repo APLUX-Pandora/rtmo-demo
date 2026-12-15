@@ -1,5 +1,5 @@
 # Source it: `source gstreamer/setup_env.sh` (from the Demo root, or by its path from anywhere).
-# Makes pandorartmo and pandoraoverlay in gstreamer/plugins loadable.
+# Makes pandorartmopreproc, pandorartmoinfer, pandorartmopost, and pandoraoverlay loadable.
 _pandora_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 if [ -n "${VIRTUAL_ENV:-}" ]; then
   _pandora_python="$VIRTUAL_ENV/bin/python"
@@ -14,9 +14,11 @@ if [ -z "$_pandora_runtime" ]; then
 else
   export LD_LIBRARY_PATH="$_pandora_runtime${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export GST_PLUGIN_PATH="$_pandora_root/gstreamer/plugins${GST_PLUGIN_PATH:+:$GST_PLUGIN_PATH}"
-  gst-inspect-1.0 pandorartmo > /dev/null 2>&1 \
+  gst-inspect-1.0 pandorartmopreproc > /dev/null 2>&1 \
+    && gst-inspect-1.0 pandorartmoinfer > /dev/null 2>&1 \
+    && gst-inspect-1.0 pandorartmopost > /dev/null 2>&1 \
     && gst-inspect-1.0 pandoraoverlay > /dev/null 2>&1 \
-    && echo "pandorartmo and pandoraoverlay are ready" \
+    && echo "pandorartmopreproc, pandorartmoinfer, pandorartmopost and pandoraoverlay are ready" \
     || echo "cannot load the elements; run: gst-inspect-1.0 pandorartmo"
 fi
 unset _pandora_root _pandora_python _pandora_runtime

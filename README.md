@@ -102,7 +102,7 @@ More in the [Python API](sdk/PYTHON_API.md) and [examples](examples/README.md).
 
 ## 5. GStreamer
 
-`pandorartmo` adds one-stage multi-person pose estimation to video pipelines built from the board's hardware elements. Run the quick start to decode a sample video, estimate poses directly on hardware-decoded NV12 frames, draw skeletons with `pandoraoverlay`, and serve the result over RTSP:
+`pandorartmopreproc`, `pandorartmoinfer`, and `pandorartmopost` add three-stage pipelined one-stage multi-person pose estimation to video pipelines built from the board's hardware elements. Run the quick start to decode a sample video, estimate poses directly on hardware-decoded NV12 frames, draw skeletons with `pandoraoverlay`, and serve the result over RTSP:
 
 ```bash
 source gstreamer/setup_env.sh
